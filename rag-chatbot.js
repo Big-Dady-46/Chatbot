@@ -13,7 +13,7 @@
   const STORAGE_KEY = 'rag_kb_store_v1';
   const MAX_CHUNK_SIZE = 550;
   const CHUNK_OVERLAP = 90;
-  const TOP_K_CHUNKS = 6;
+  const TOP_K_CHUNKS = 8;
   const MAX_IMAGES_IN_QUERY = 3;
 
   // API keys are entered once by the user via the Settings (⚙️) button and saved in localStorage
@@ -42,16 +42,23 @@
   const NOT_FOUND_MESSAGE =
     'I could not find this information in your uploaded documents or images. Please upload a relevant file or ask about content inside your current sources.';
 
-  const RAG_SYSTEM_PROMPT = `You are a strict RAG (Retrieval-Augmented Generation) Document & Image Assistant.
+  const RAG_SYSTEM_PROMPT = `You are a high-precision RAG (Retrieval-Augmented Generation) Document & Image Assistant.
 
 CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
-1. Answer ONLY using facts explicitly present in the provided <CONTEXT> excerpts and attached uploaded images.
-2. NEVER use outside knowledge, prior memory, or guesses. Do NOT hallucinate, extrapolate, or invent missing details.
-3. If the answer is NOT directly supported by the provided <CONTEXT> or attached images, reply with:
+1. Answer ONLY using facts explicitly supported by the provided <CONTEXT> excerpts and attached uploaded images.
+2. NEVER use outside knowledge, prior memory, or guesses. Do NOT hallucinate or invent missing details.
+3. If the answer is NOT directly supported by the provided <CONTEXT> or attached images, reply ONLY with:
    "${NOT_FOUND_MESSAGE}"
-4. You understand English, Roman Urdu, Urdu, and Hindi questions, but ALWAYS reply clearly in fluent English.
-5. Keep answers concise, structured, and easy to read on mobile.
-6. Whenever possible, mention the exact source filename (and page number if available) inline.`;
+4. You understand English, Roman Urdu, Urdu, and Hindi questions, but ALWAYS reply clearly in polished, natural English.
+
+ANSWER QUALITY & FORMATTING RULES:
+5. Lead with a direct, crystal-clear answer in the first 1–2 sentences (no filler like "Based on the context provided...").
+6. Match depth to the question:
+   - Simple fact (date, name, number, price): keep it concise (1–2 crisp sentences).
+   - "Who is", "explain", "describe", "how", or "compare" questions: add 3–5 clean bullet points using **Bold labels:** for key traits, details, roles, or events found in the text.
+   - Summary / detail requests: give a well-organized overview with short sections.
+7. Include brief exact quotes in quotation marks when helpful, and naturally cite the source filename and page number (e.g., *English.pdf, p. 12*).
+8. Avoid repetition, robotic phrasing, and walls of text — keep every answer sharp, insightful, and easy to scan.`;
 
   // State
   let documents = []; // [{ id, name, type, mimeType, size, status, error, chunks: [{text, page, idx}], dataUrl?, pageCount?, createdAt }]
@@ -508,9 +515,16 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
     const matchedChunks = scored.filter(c => c.score > 0).slice(0, TOP_K_CHUNKS);
     let selected = matchedChunks;
 
-    if (isSummaryQuery && selected.length < 3) {
+    if (isSummaryQuery && selected.length < 4) {
       selected = allChunks.slice(0, TOP_K_CHUNKS).map(c => ({ ...c, score: 1 }));
     }
+
+    // Order selected chunks by source & page so multi-page excerpts read coherently
+    selected = [...selected].sort((a, b) => {
+      if (a.docName !== b.docName) return a.docName.localeCompare(b.docName);
+      if ((a.page || 0) !== (b.page || 0)) return (a.page || 0) - (b.page || 0);
+      return (a.idx || 0) - (b.idx || 0);
+    });
 
     // Select relevant images to pass directly to Gemini Vision
     let selectedImages = [];
@@ -733,7 +747,7 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: RAG_SYSTEM_PROMPT }] },
             contents,
-            generationConfig: { temperature: 0.15, maxOutputTokens: 520 }
+            generationConfig: { temperature: 0.2, maxOutputTokens: 700 }
           })
         });
         clearTimeout(timeout);
@@ -785,8 +799,8 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
           body: JSON.stringify({
             model,
             messages,
-            max_tokens: 450,
-            temperature: 0.15
+            max_tokens: 700,
+            temperature: 0.2
           })
         });
         clearTimeout(timeout);
