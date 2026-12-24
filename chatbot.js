@@ -577,7 +577,7 @@ Personality & Behavioral Rules:
   // Primary Generator: Dual Ultra-Fast AI on Every Single Message
   async function generateAIAnswer(userPrompt) {
     if (!getSavedGroqKey() && !getSavedGeminiKey()) {
-      return "Please click the **⚙️ Settings** icon in the top-right header and paste your Groq (or Gemini) API key once. It will stay saved in your browser!";
+      return "No API key is configured in this browser yet. Please configure `cb_groq_key` or `cb_gemini_key` in localStorage to enable AI replies.";
     }
 
     // 1. Try Groq First (Instant, 0 Latency)
@@ -610,30 +610,7 @@ Personality & Behavioral Rules:
     widget.id = 'customer-chatbot-widget';
     widget.innerHTML = `
       <!-- Chat Window -->
-      <div class="wa-chat-box open" id="wa-chat-box" style="position: relative;">
-        <!-- Settings Modal -->
-        <div class="wa-settings-modal" id="wa-settings-modal">
-          <div class="wa-settings-header">
-            <h3>API Settings</h3>
-            <button class="wa-header-close-btn" id="wa-btn-settings-close" aria-label="Close Settings">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-            </button>
-          </div>
-          <div class="wa-settings-body">
-            <div class="wa-field-group">
-              <label for="wa-groq-key-input">Groq API Key (Primary)</label>
-              <input type="password" id="wa-groq-key-input" placeholder="gsk_..." autocomplete="off" />
-              <span class="wa-field-hint">Saved once in your browser localStorage. Never pushed to GitHub.</span>
-            </div>
-            <div class="wa-field-group">
-              <label for="wa-gemini-key-input">Gemini API Key (Optional Backup)</label>
-              <input type="password" id="wa-gemini-key-input" placeholder="AIza..." autocomplete="off" />
-            </div>
-            <button class="wa-btn-save" id="wa-btn-save-settings" type="button">Save API Keys</button>
-            <span class="wa-field-hint" id="wa-settings-status" style="font-weight:600;"></span>
-          </div>
-        </div>
-
+      <div class="wa-chat-box open" id="wa-chat-box">
         <!-- Header -->
         <div class="wa-chat-header">
           <div class="wa-header-left">
@@ -655,12 +632,6 @@ Personality & Behavioral Rules:
             </div>
           </div>
           <div class="wa-header-actions">
-            <button class="wa-header-settings-btn" id="wa-btn-settings" title="API Key Settings" aria-label="Settings">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="3"></circle>
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-              </svg>
-            </button>
             <button class="wa-header-close-btn" id="wa-btn-minimize" aria-label="Close Chat">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
@@ -706,42 +677,9 @@ Personality & Behavioral Rules:
     const chatBox = document.getElementById('wa-chat-box');
     const triggerBtn = document.getElementById('wa-trigger-btn');
     const minimizeBtn = document.getElementById('wa-btn-minimize');
-    const settingsBtn = document.getElementById('wa-btn-settings');
-    const settingsModal = document.getElementById('wa-settings-modal');
-    const settingsCloseBtn = document.getElementById('wa-btn-settings-close');
-    const groqInput = document.getElementById('wa-groq-key-input');
-    const geminiInput = document.getElementById('wa-gemini-key-input');
-    const saveSettingsBtn = document.getElementById('wa-btn-save-settings');
-    const settingsStatus = document.getElementById('wa-settings-status');
     const input = document.getElementById('wa-input');
     const sendBtn = document.getElementById('wa-btn-send');
     const messagesArea = document.getElementById('wa-messages-area');
-
-    if (settingsBtn && settingsModal) {
-      settingsBtn.addEventListener('click', () => {
-        groqInput.value = getSavedGroqKey();
-        geminiInput.value = getSavedGeminiKey();
-        settingsStatus.textContent = '';
-        settingsModal.classList.add('active');
-      });
-
-      settingsCloseBtn.addEventListener('click', () => {
-        settingsModal.classList.remove('active');
-      });
-
-      saveSettingsBtn.addEventListener('click', () => {
-        const gq = groqInput.value.trim();
-        const gm = geminiInput.value.trim();
-        if (gq) localStorage.setItem(GROQ_KEY_STORAGE, gq);
-        else localStorage.removeItem(GROQ_KEY_STORAGE);
-        if (gm) localStorage.setItem(GEMINI_KEY_STORAGE, gm);
-        else localStorage.removeItem(GEMINI_KEY_STORAGE);
-
-        settingsStatus.style.color = '#16a34a';
-        settingsStatus.textContent = (gq || gm) ? 'Saved! Your key will stay saved in this browser.' : 'Keys cleared.';
-        setTimeout(() => settingsModal.classList.remove('active'), 800);
-      });
-    }
 
     function toggleChat() {
       const isOpen = chatBox.classList.toggle('open');

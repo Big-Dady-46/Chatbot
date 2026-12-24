@@ -868,7 +868,7 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
 
     if (!getGroqKey() && !getGeminiKey()) {
       return {
-        text: 'Please click the **⚙️ Settings** icon in the top-right corner of this RAG chat and paste your Groq (or Gemini) API key once. It will stay saved in your browser!',
+        text: 'No API key is configured in this browser yet. Please configure `rag_groq_key` or `rag_gemini_key` in localStorage to enable RAG replies.',
         citations: []
       };
     }
@@ -937,32 +937,6 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
     widget.innerHTML = `
       <!-- Left-Side RAG Chat Window -->
       <div class="rag-chat-box open" id="rag-chat-box">
-        <!-- Settings Modal -->
-        <div class="rag-settings-modal" id="rag-settings-modal">
-          <div class="rag-settings-header">
-            <h3>RAG API Settings</h3>
-            <button class="rag-header-btn" id="rag-btn-settings-close" aria-label="Close Settings">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-                <line x1="18" y1="6" x2="6" y2="18"></line>
-                <line x1="6" y1="6" x2="18" y2="18"></line>
-              </svg>
-            </button>
-          </div>
-          <div class="rag-settings-body">
-            <div class="rag-field-group">
-              <label for="rag-groq-key-input">Groq API Key (for PDF / Text RAG)</label>
-              <input type="password" id="rag-groq-key-input" placeholder="gsk_..." autocomplete="off" />
-              <span class="rag-field-hint">Saved once in your browser (localStorage). Never pushed to GitHub.</span>
-            </div>
-            <div class="rag-field-group">
-              <label for="rag-gemini-key-input">Gemini API Key (Optional — for Image OCR / Vision)</label>
-              <input type="password" id="rag-gemini-key-input" placeholder="AIza..." autocomplete="off" />
-            </div>
-            <button class="rag-btn-save" id="rag-btn-save-settings" type="button">Save API Keys</button>
-            <span class="rag-field-hint" id="rag-settings-status" style="font-weight:600;"></span>
-          </div>
-        </div>
-
         <!-- Header -->
         <div class="rag-chat-header">
           <div class="rag-header-left">
@@ -985,12 +959,6 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
                 <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
               </svg>
               <span class="rag-file-count-dot" id="rag-file-count-dot">0</span>
-            </button>
-            <button class="rag-header-btn" id="rag-btn-settings" title="API Key Settings" aria-label="Settings">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="3"></circle>
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-              </svg>
             </button>
             <button class="rag-header-btn" id="rag-btn-minimize" aria-label="Close RAG Chat">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
@@ -1283,13 +1251,6 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
     const minimizeBtn = document.getElementById('rag-btn-minimize');
     const kbBtn = document.getElementById('rag-btn-kb');
     const kbPanel = document.getElementById('rag-kb-panel');
-    const settingsBtn = document.getElementById('rag-btn-settings');
-    const settingsModal = document.getElementById('rag-settings-modal');
-    const settingsCloseBtn = document.getElementById('rag-btn-settings-close');
-    const groqKeyInput = document.getElementById('rag-groq-key-input');
-    const geminiKeyInput = document.getElementById('rag-gemini-key-input');
-    const saveSettingsBtn = document.getElementById('rag-btn-save-settings');
-    const settingsStatus = document.getElementById('rag-settings-status');
     const manageLink = document.getElementById('rag-btn-manage-link');
     const clearAllBtn = document.getElementById('rag-btn-clear-all');
     const dropzone = document.getElementById('rag-dropzone');
@@ -1317,32 +1278,6 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
     minimizeBtn.addEventListener('click', toggleChat);
     kbBtn.addEventListener('click', () => toggleKB());
     manageLink.addEventListener('click', () => toggleKB());
-
-    if (settingsBtn && settingsModal) {
-      settingsBtn.addEventListener('click', () => {
-        groqKeyInput.value = getGroqKey();
-        geminiKeyInput.value = getGeminiKey();
-        settingsStatus.textContent = '';
-        settingsModal.classList.add('active');
-      });
-
-      settingsCloseBtn.addEventListener('click', () => {
-        settingsModal.classList.remove('active');
-      });
-
-      saveSettingsBtn.addEventListener('click', () => {
-        const gq = groqKeyInput.value.trim();
-        const gm = geminiKeyInput.value.trim();
-        if (gq) localStorage.setItem(RAG_GROQ_KEY_STORAGE, gq);
-        else localStorage.removeItem(RAG_GROQ_KEY_STORAGE);
-        if (gm) localStorage.setItem(RAG_GEMINI_KEY_STORAGE, gm);
-        else localStorage.removeItem(RAG_GEMINI_KEY_STORAGE);
-
-        settingsStatus.style.color = '#16a34a';
-        settingsStatus.textContent = (gq || gm) ? 'Saved! Your key will stay saved in this browser.' : 'Keys cleared.';
-        setTimeout(() => settingsModal.classList.remove('active'), 800);
-      });
-    }
 
     attachBtn.addEventListener('click', () => fileInput.click());
     dropzone.addEventListener('click', () => fileInput.click());
