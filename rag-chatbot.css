@@ -437,6 +437,99 @@
 }
 
 /* ==========================================================================
+   RAG Settings Modal Overlay (API Key Storage)
+   ========================================================================== */
+
+.rag-settings-modal {
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  transition: transform 0.25s ease, opacity 0.25s ease;
+  transform: translateY(100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rag-settings-modal.active {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.rag-settings-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.rag-settings-header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--at-text-dark, #0f172a);
+}
+
+.rag-settings-body {
+  padding-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.rag-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rag-field-group label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--at-text-dark, #0f172a);
+}
+
+.rag-field-group input {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.rag-field-group input:focus {
+  border-color: var(--at-primary, #2563eb);
+}
+
+.rag-field-hint {
+  font-size: 11px;
+  color: var(--at-text-muted, #64748b);
+  line-height: 1.4;
+}
+
+.rag-btn-save {
+  background: var(--at-primary, #2563eb);
+  color: #ffffff;
+  border: none;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.rag-btn-save:hover {
+  background: var(--at-primary-hover, #1d4ed8);
+}
+
+/* ==========================================================================
    Active Sources Strip (compact chips inside chat view)
    ========================================================================== */
 

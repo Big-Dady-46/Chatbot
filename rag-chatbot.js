@@ -16,10 +16,11 @@
   const TOP_K_CHUNKS = 6;
   const MAX_IMAGES_IN_QUERY = 3;
 
-  // Fallback keys aligned with existing chatbot setup; localStorage overrides take priority.
-  // For public production websites, move API calls behind a backend proxy.
-  const DEFAULT_GEMINI_KEY = atob('QVEuQWI4Uk42S1dNdGs2aGJBeDl4N2pDLThIeFc0a2taeXV5czF0a0FaakV0Q3pXRHZoYmc=');
-  const DEFAULT_GROQ_KEY = atob('Z3NrX1pEVE14Y2hGOUlNQnVtcGx0SkZvV0dkeWIwRllnY1k5cVFDRFAwZWtvMmJPT2pFQmFBYjU=');
+  // API keys are entered once by the user via the Settings (⚙️) button and saved in localStorage
+  // (Kept completely separate from the right-side chatbot's storage keys)
+  const RAG_GROQ_KEY_STORAGE = 'rag_groq_key';
+  const RAG_GEMINI_KEY_STORAGE = 'rag_gemini_key';
+  let lastApiErrorStatus = 0;
 
   const STOP_WORDS = new Set([
     'a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
@@ -275,11 +276,11 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
   }
 
   function getGeminiKey() {
-    return localStorage.getItem('cb_gemini_key') || DEFAULT_GEMINI_KEY;
+    return (localStorage.getItem(RAG_GEMINI_KEY_STORAGE) || '').trim();
   }
 
   function getGroqKey() {
-    return localStorage.getItem('cb_groq_key') || DEFAULT_GROQ_KEY;
+    return (localStorage.getItem(RAG_GROQ_KEY_STORAGE) || '').trim();
   }
 
   function buildCleanHistory(maxMessages = 4) {
@@ -632,6 +633,9 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
 
   async function indexImageWithGemini(base64Data, mimeType, fileName) {
     const key = getGeminiKey();
+    if (!key) {
+      return `Uploaded image: ${fileName}. (No Gemini Vision key configured; image OCR is disabled right now.)`;
+    }
     const models = ['models/gemini-3.5-flash-lite', 'models/gemini-3.5-flash'];
     const prompt = `Extract ALL visible text (OCR), numbers, labels, tables, and key factual details from this uploaded image named "${fileName}". Be precise and factual. Do not invent anything not visible in the image.`;
 
@@ -684,6 +688,7 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
 
   async function callGeminiRAG(query, chunks, images) {
     const key = getGeminiKey();
+    if (!key) return null;
     const models = ['models/gemini-3.5-flash-lite', 'models/gemini-3.5-flash'];
     const contextBlock = buildContextBlock(chunks);
 
@@ -748,8 +753,13 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
   async function callGroqRAG(query, chunks) {
     if (!chunks.length) return null;
     const key = getGroqKey();
+    if (!key) {
+      lastApiErrorStatus = 401;
+      return null;
+    }
     const url = 'https://api.groq.com/openai/v1/chat/completions';
     const contextBlock = buildContextBlock(chunks);
+    const models = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
 
     const messages = [{ role: 'system', content: RAG_SYSTEM_PROMPT }];
     for (const h of buildCleanHistory(4)) {
@@ -760,32 +770,38 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
       content: `<CONTEXT>\n${contextBlock}\n</CONTEXT>\n\nUSER QUESTION: ${query}\n\nRemember: Answer ONLY using the <CONTEXT> above. If not found, explicitly state it is not in the uploaded documents.`
     });
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 14000);
+    for (const model of models) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 14000);
 
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${key}`,
-          'Content-Type': 'application/json'
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: 'qwen/qwen3.8-27b',
-          messages,
-          max_tokens: 450,
-          temperature: 0.15
-        })
-      });
-      clearTimeout(timeout);
-      if (res.ok) {
-        const data = await res.json();
-        const answer = data.choices?.[0]?.message?.content?.trim();
-        if (answer) return answer;
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${key}`,
+            'Content-Type': 'application/json'
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model,
+            messages,
+            max_tokens: 450,
+            temperature: 0.15
+          })
+        });
+        clearTimeout(timeout);
+        if (res.ok) {
+          lastApiErrorStatus = 0;
+          const data = await res.json();
+          const answer = data.choices?.[0]?.message?.content?.trim();
+          if (answer) return answer;
+        } else {
+          lastApiErrorStatus = res.status;
+          if (res.status === 401 || res.status === 403) break;
+        }
+      } catch (e) {
+        clearTimeout(timeout);
       }
-    } catch (e) {
-      clearTimeout(timeout);
     }
 
     return null;
@@ -850,6 +866,13 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
       };
     }
 
+    if (!getGroqKey() && !getGeminiKey()) {
+      return {
+        text: 'Please click the **⚙️ Settings** icon in the top-right corner of this RAG chat and paste your Groq (or Gemini) API key once. It will stay saved in your browser!',
+        citations: []
+      };
+    }
+
     const { chunks, images, hasMatch } = retrieveRelevant(query);
 
     // Strictly refuse to send unrelated chunks when nothing matched
@@ -860,6 +883,7 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
       };
     }
 
+    lastApiErrorStatus = 0;
     const citations = buildCitationList(chunks, images);
 
     let answer = await callGeminiRAG(query, chunks, images);
@@ -868,13 +892,25 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
         answer = await callGroqRAG(query, chunks);
       } else if (images.length > 0) {
         return {
-          text: 'The vision AI service is temporarily unavailable to read your uploaded images directly. Please try again in a moment.',
+          text: 'Image vision requires a valid Gemini API key (Groq text fallback cannot inspect images directly).',
           citations: []
         };
       }
     }
 
     if (!answer) {
+      if (lastApiErrorStatus === 401 || lastApiErrorStatus === 403) {
+        return {
+          text: 'Your AI API key is invalid or revoked (HTTP ' + lastApiErrorStatus + '). Please replace it with a valid key and try again.',
+          citations: []
+        };
+      }
+      if (lastApiErrorStatus === 429) {
+        return {
+          text: 'Rate limit reached (HTTP 429). Please wait a few seconds and ask again.',
+          citations: []
+        };
+      }
       return {
         text: "I couldn't reach the AI service right now to analyze your uploaded documents. Please check your internet connection and try again.",
         citations: []
@@ -901,6 +937,32 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
     widget.innerHTML = `
       <!-- Left-Side RAG Chat Window -->
       <div class="rag-chat-box open" id="rag-chat-box">
+        <!-- Settings Modal -->
+        <div class="rag-settings-modal" id="rag-settings-modal">
+          <div class="rag-settings-header">
+            <h3>RAG API Settings</h3>
+            <button class="rag-header-btn" id="rag-btn-settings-close" aria-label="Close Settings">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+          <div class="rag-settings-body">
+            <div class="rag-field-group">
+              <label for="rag-groq-key-input">Groq API Key (for PDF / Text RAG)</label>
+              <input type="password" id="rag-groq-key-input" placeholder="gsk_..." autocomplete="off" />
+              <span class="rag-field-hint">Saved once in your browser (localStorage). Never pushed to GitHub.</span>
+            </div>
+            <div class="rag-field-group">
+              <label for="rag-gemini-key-input">Gemini API Key (Optional — for Image OCR / Vision)</label>
+              <input type="password" id="rag-gemini-key-input" placeholder="AIza..." autocomplete="off" />
+            </div>
+            <button class="rag-btn-save" id="rag-btn-save-settings" type="button">Save API Keys</button>
+            <span class="rag-field-hint" id="rag-settings-status" style="font-weight:600;"></span>
+          </div>
+        </div>
+
         <!-- Header -->
         <div class="rag-chat-header">
           <div class="rag-header-left">
@@ -923,6 +985,12 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
                 <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
               </svg>
               <span class="rag-file-count-dot" id="rag-file-count-dot">0</span>
+            </button>
+            <button class="rag-header-btn" id="rag-btn-settings" title="API Key Settings" aria-label="Settings">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
             </button>
             <button class="rag-header-btn" id="rag-btn-minimize" aria-label="Close RAG Chat">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
@@ -1215,6 +1283,13 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
     const minimizeBtn = document.getElementById('rag-btn-minimize');
     const kbBtn = document.getElementById('rag-btn-kb');
     const kbPanel = document.getElementById('rag-kb-panel');
+    const settingsBtn = document.getElementById('rag-btn-settings');
+    const settingsModal = document.getElementById('rag-settings-modal');
+    const settingsCloseBtn = document.getElementById('rag-btn-settings-close');
+    const groqKeyInput = document.getElementById('rag-groq-key-input');
+    const geminiKeyInput = document.getElementById('rag-gemini-key-input');
+    const saveSettingsBtn = document.getElementById('rag-btn-save-settings');
+    const settingsStatus = document.getElementById('rag-settings-status');
     const manageLink = document.getElementById('rag-btn-manage-link');
     const clearAllBtn = document.getElementById('rag-btn-clear-all');
     const dropzone = document.getElementById('rag-dropzone');
@@ -1242,6 +1317,32 @@ CRITICAL GROUNDING RULES — FOLLOW WITHOUT EXCEPTION:
     minimizeBtn.addEventListener('click', toggleChat);
     kbBtn.addEventListener('click', () => toggleKB());
     manageLink.addEventListener('click', () => toggleKB());
+
+    if (settingsBtn && settingsModal) {
+      settingsBtn.addEventListener('click', () => {
+        groqKeyInput.value = getGroqKey();
+        geminiKeyInput.value = getGeminiKey();
+        settingsStatus.textContent = '';
+        settingsModal.classList.add('active');
+      });
+
+      settingsCloseBtn.addEventListener('click', () => {
+        settingsModal.classList.remove('active');
+      });
+
+      saveSettingsBtn.addEventListener('click', () => {
+        const gq = groqKeyInput.value.trim();
+        const gm = geminiKeyInput.value.trim();
+        if (gq) localStorage.setItem(RAG_GROQ_KEY_STORAGE, gq);
+        else localStorage.removeItem(RAG_GROQ_KEY_STORAGE);
+        if (gm) localStorage.setItem(RAG_GEMINI_KEY_STORAGE, gm);
+        else localStorage.removeItem(RAG_GEMINI_KEY_STORAGE);
+
+        settingsStatus.style.color = '#16a34a';
+        settingsStatus.textContent = (gq || gm) ? 'Saved! Your key will stay saved in this browser.' : 'Keys cleared.';
+        setTimeout(() => settingsModal.classList.remove('active'), 800);
+      });
+    }
 
     attachBtn.addEventListener('click', () => fileInput.click());
     dropzone.addEventListener('click', () => fileInput.click());
